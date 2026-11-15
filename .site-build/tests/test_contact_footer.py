@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from test_build import run_build, tree_hashes, supply_test_feed
+from test_build import run_build, tree_hashes, supply_test_feed, supply_test_fonts
 
 
 CONTACT = 'https://disclosureworks.ai/contact/'
@@ -49,6 +49,7 @@ def test_contact_on_current_pages_only(tmp_path, surface, license, citation):
     src, out = tmp_path / 'src', tmp_path / 'out'
     write_contact_fixture(src, surface, license=license, citation=citation)
     supply_test_feed(src)
+    supply_test_fonts(src)
     before = tree_hashes(src)
     result = run_build(src, out, surface, '--strict-page-areas')
     assert result.returncode == 0, result.stderr

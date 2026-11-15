@@ -14,6 +14,28 @@ import pytest
 BUILD_ROOT = Path(__file__).resolve().parents[1]
 BUILD = BUILD_ROOT / "build.py"
 
+# The preloaded fonts (templates/page.html) are shipped from the repo's real
+# assets/fonts/ tree via build.py's generic non-markdown file copy, not from
+# anything under .site-build/. Fixtures built under a bare tmp_path never
+# contain that tree, so every build with preload-fonts=true would otherwise
+# fail validate_html on a broken /assets/fonts/* link that the real build
+# never produces. Supply the same real font files the real build supplies.
+_REAL_FONTS = BUILD_ROOT.parent / "assets" / "fonts"
+_PRELOADED_FONTS = (
+    Path("source-serif-4") / "SourceSerif4-Regular.ttf.woff2",
+    Path("source-sans-3") / "SourceSans3-Regular.ttf.woff2",
+)
+
+
+def supply_test_fonts(src: Path) -> None:
+    for rel in _PRELOADED_FONTS:
+        destination = src / "assets" / "fonts" / rel
+        if destination.exists():
+            continue
+        source = _REAL_FONTS / rel
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(source.read_bytes())
+
 
 def run_build(
     src: Path,
@@ -21,6 +43,7 @@ def run_build(
     surface: str = "atlas",
     *extra: str, supply_feed: bool = True,
 ) -> subprocess.CompletedProcess[str]:
+    supply_test_fonts(src)
     return subprocess.run(
         [
             sys.executable,
@@ -669,6 +692,7 @@ def test_generated_indexes_show_actual_edition_labels_and_preserve_sources(
         {"slug": "empty", "title": "Empty", "parent": None, "status": "open"},
     ]), encoding="utf-8")
     supply_test_feed(src)
+    supply_test_fonts(src)
     before = tree_hashes(src)
     out = tmp_path / "out"
     extra = ["--areas", str(areas)] if surface == "atlas" else []
@@ -696,7 +720,13 @@ def test_stylesheet_makes_no_external_requests() -> None:
     css = (BUILD_ROOT / "assets" / "site.css").read_text(encoding="utf-8")
     code = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
     assert "@import" not in code.lower()
-    assert re.search(r"\burl\s*\(", code, re.I) is None
+    # Self-hosted @font-face url(...) references are local, same-origin asset
+    # paths (served from /assets/fonts/, see build.py's non-markdown file
+    # copy) and make no network request; only a scheme or protocol-relative
+    # address would reach another origin.
+    for match in re.finditer(r"url\(\s*(['\"]?)([^'\"\)]*)\1\s*\)", code, re.I):
+        value = match.group(2)
+        assert not re.match(r"^(?:[a-z][a-z0-9+.\-]*:|//)", value, re.I), value
     assert re.search(r"(?:https?:)?//", code) is None
     assert len(css.encode("utf-8")) < 15 * 1024
 
