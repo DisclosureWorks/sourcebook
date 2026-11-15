@@ -26,7 +26,11 @@ $if(edition-label)$
       <span class="edition-label">Edition $edition-label$</span>
 $endif$
 $for(index-editions)$
+$if(has-editions)$
+      <a class="edition-label" href="/editions/">Edition $index-editions$</a>
+$else$
       <span class="edition-label">Edition $index-editions$</span>
+$endif$
 $endfor$
       <nav aria-label="Primary navigation">
         <a href="$home-url$">Home</a>
