@@ -10,8 +10,11 @@ import sys
 
 import pytest
 
-
 BUILD_ROOT = Path(__file__).resolve().parents[1]
+if str(BUILD_ROOT) not in sys.path:
+    sys.path.insert(0, str(BUILD_ROOT))
+from delivery_check import edition_key  # noqa: E402
+
 BUILD = BUILD_ROOT / "build.py"
 
 # The preloaded fonts (templates/page.html) are shipped from the repo's real
@@ -703,10 +706,21 @@ def test_generated_indexes_show_actual_edition_labels_and_preserve_sources(
     if surface == "atlas":
         indexes += ["areas/index.html", "areas/parent/index.html",
                     "areas/parent/child/index.html", "areas/empty/index.html"]
+    current_edition = max(editions, key=edition_key, default=None)
     for relative in indexes:
         rendered = (out / relative).read_text(encoding="utf-8")
-        labels = re.findall(r'<span class="edition-label">([^<]*)</span>', rendered)
-        assert labels == [f"Edition {edition}" for edition in sorted(editions)]
+        # Generated index pages show at most one badge: the current edition, linked
+        # to /editions/ rather than enumerating every edition in the header.
+        labels = re.findall(
+            r'<(?:span|a) class="edition-label"(?: href="[^"]*")?>([^<]*)</(?:span|a)>',
+            rendered,
+        )
+        assert labels == ([f"Edition {current_edition}"] if current_edition else [])
+        if current_edition:
+            assert (
+                f'<a class="edition-label" href="/editions/">Edition {current_edition}</a>'
+                in rendered
+            )
     for edition in editions:
         relative = Path("editions") / edition / "topic.md"
         assert (out / relative).read_bytes() == (src / relative).read_bytes()
